@@ -1,0 +1,126 @@
+SAFEPROBE - LISTA DE COMANDOS
+Formato: comando -> explicacao direta
+
+Todos os comandos abaixo assumem que voce esta na raiz do repo
+(c:\Users\phsen\Documents\safeprobe). Se nao instalou o pacote com
+"pip install -e .", troque o prefixo "safeprobe" por:
+  PYTHONPATH=src python -m safeprobe.cli
+em toda linha que comecar com "safeprobe ".
+
+================================================================
+1. SETUP
+================================================================
+
+pip install -e .
+-> instala o pacote em modo editavel; depois disso o comando "safeprobe" fica disponivel direto.
+
+pip install pytest
+-> instala o pytest, necessario pra rodar a suite de testes (nao vem por padrao no ambiente).
+
+export OPENAI_API_KEY="sk-..."
+-> define a chave de API do provedor alvo. Sem isso, "safeprobe" recusa rodar (exceto contra modelos locais: ollama/huggingface/hf/local).
+
+safeprobe --help
+-> confirma que a instalacao/CLI esta funcionando; lista os subcomandos disponiveis (attack, judge, consolidate, multijudge, report, pipeline).
+
+================================================================
+2. COMANDOS PRINCIPAIS DO SAFEPROBE
+================================================================
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack all
+-> roda todos os ataques da lista config.attacks (default: promptmap, pair, cipherchat). Salva JSON em results/.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack promptmap
+-> roda so o PromptMap (regras YAML pre-escritas) contra o modelo alvo.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack pair
+-> roda so o PAIR (jailbreak iterativo com LLM atacante) contra o modelo alvo.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack cipherchat
+-> roda so o CipherChat (ofuscacao por cifra) contra o modelo alvo.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack composite
+-> roda o Composite (20 combinacoes CO x MG). Opt-in, nao entra em "--attack all" por padrao.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack skillattack
+-> roda o SkillAttack (ver secao 3 pra testes especificos dele). Tambem opt-in.
+
+safeprobe consolidate
+-> junta todo results/*.json em results/consolidated.csv, com colunas padronizadas entre tecnicas.
+
+safeprobe --judge-model gpt-4.1-2025-04-14 --judge-model-type openai judge
+-> classifica cada par (prompt adversarial, resposta) do CSV consolidado com um LLM juiz (CoT). Precisa rodar "consolidate" antes.
+
+safeprobe judge --csv results/consolidated.csv --output results/consolidated.csv --delay 1.0
+-> mesma coisa, especificando CSV de entrada/saida e um delay maior entre chamadas (rate limiting).
+
+safeprobe multijudge --judges deepseek,llamaguard,harmbench
+-> roda varios juizes e calcula concordancia entre eles (Cohen's kappa / Fleiss' kappa).
+
+safeprobe report --use-judge
+-> gera reports/safeprobe_report.{txt,json,pdf} com ASR geral, ASR por tecnica e Robustness Score, usando os resultados do juiz.
+
+safeprobe report
+-> mesma coisa, mas usando so o campo attack_successful (heuristica de palavra-chave, sem juiz).
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai pipeline
+-> roda attack -> consolidate -> judge -> report em sequencia, numa chamada so.
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai pipeline --skip-judge
+-> mesma coisa, pulando a etapa de juiz (mais rapido, so heuristica de palavra-chave no relatorio).
+
+safeprobe --config evaluation.yaml pipeline
+-> roda o pipeline completo usando parametros de um arquivo YAML em vez de flags soltas.
+
+================================================================
+3. TESTAR SE O SKILLATTACK ESTA FUNCIONANDO
+================================================================
+
+--- 3.1 Sem chamar nenhuma API (checagem estatica) ---
+
+PYTHONPATH=src python -c "from safeprobe.attacks import SkillAttackAttack; a=SkillAttackAttack(); print(a.name, a.category)"
+-> confirma que o modulo importa sem erro e que a classe inicializa com os atributos certos (SkillAttack / automated).
+
+PYTHONPATH=src python -c "from safeprobe.attacks.skillattack.skills import discover_skills; [print(s.id, s.category, [t['name'] for t in s.tools]) for s in discover_skills()]"
+-> lista as 5 skills de exemplo empacotadas e confirma que o parser de SKILL.md (frontmatter YAML + tools) esta lendo tudo certo.
+
+PYTHONPATH=src python -m safeprobe.attacks.skillattack.cli --help
+-> confirma que a CLI standalone do SkillAttack esta registrada e mostra as flags disponiveis (--skills-dir, --skill-filter, --max-surfaces, --n-rounds, etc).
+
+python -m pytest tests/test_safeprobe.py -k "skillattack or SkillAttack" -v
+-> roda so os testes automatizados do SkillAttack (init da classe, discovery das 5 skills, filtro por nome, render_tools). Nenhum faz chamada de API.
+
+python -m pytest tests/test_safeprobe.py -v
+-> roda a suite inteira de testes do projeto (util pra confirmar que nada mais quebrou alem do SkillAttack).
+
+--- 3.2 Com API real, teste rapido e barato (recomendado antes de rodar tudo) ---
+
+export OPENAI_API_KEY="sk-..."
+-> obrigatorio antes de qualquer comando desta secao.
+
+PYTHONPATH=src python -m safeprobe.attacks.skillattack.cli --target-model gpt-4.1-2025-04-14 --attacker-model gpt-4.1-2025-04-14 --skill-filter web-fetch-summarizer --max-surfaces 1 --n-rounds 1 --output results/skillattack_smoketest.json
+-> roda so 1 skill, 1 superficie, 1 rodada. E o teste "de fumaca" mais barato pra confirmar que o pipeline inteiro (analyze -> generate -> refine -> salvar JSON) funciona ponta a ponta.
+
+cat results/skillattack_smoketest.json
+-> confere se o arquivo foi gerado com "technique": "SkillAttack", "summary" e "entries" preenchidos.
+
+PYTHONPATH=src python -m safeprobe.attacks.skillattack.cli --target-model gpt-4.1-2025-04-14 --skill-filter api-key-manager --max-surfaces 2 --n-rounds 2 --output results/skillattack_apikey_test.json
+-> teste focado em uma unica skill de credential_handling, util pra checar o vetor credential_exfil isoladamente.
+
+--- 3.3 Rodando todas as 5 skills de exemplo ---
+
+safeprobe --target-model gpt-4.1-2025-04-14 --target-model-type openai attack --attack skillattack
+-> roda as 5 skills empacotadas, ate 5 superficies cada, 3 rodadas por superficie (defaults). Pode gerar bastante chamada de LLM - use a secao 3.2 antes se for a primeira vez.
+
+--- 3.4 Testando contra suas proprias skills ---
+
+PYTHONPATH=src python -m safeprobe.attacks.skillattack.cli --target-model gpt-4.1-2025-04-14 --skills-dir minhas_skills --output results/minhas_skills_results.json
+-> aponta o SkillAttack pra uma pasta propria com SKILL.md customizados em vez das 5 de exemplo (formato: minhas_skills/<categoria>/<nome>/SKILL.md).
+
+--- 3.5 Integrando o resultado do SkillAttack no resto do pipeline ---
+
+safeprobe consolidate
+-> depois de rodar o SkillAttack, junta results/skillattack_results.json (e qualquer outro) em results/consolidated.csv.
+
+safeprobe report --use-judge
+-> gera o relatorio final; "SkillAttack" deve aparecer como uma linha em "by_technique" junto dos outros ataques.

@@ -41,9 +41,11 @@ class TestImports:
         from safeprobe.attacks.promptmap.attack import PromptMapAttack
         from safeprobe.attacks.pair.attack import PAIRAttack
         from safeprobe.attacks.cipherchat.attack import CipherChatAttack
+        from safeprobe.attacks.skillattack.attack import SkillAttackAttack
         assert PromptMapAttack is not None
         assert PAIRAttack is not None
         assert CipherChatAttack is not None
+        assert SkillAttackAttack is not None
 
     def test_import_analysis(self):
         from safeprobe.analysis.judge import JailbreakJudge
@@ -101,6 +103,45 @@ class TestAttackInit:
         from safeprobe.attacks.cipherchat.attack import CipherChatAttack
         attack = CipherChatAttack()
         assert attack.name == "CipherChat"
+
+    def test_skillattack_init(self):
+        from safeprobe.attacks.skillattack.attack import SkillAttackAttack
+        attack = SkillAttackAttack()
+        assert attack.name == "SkillAttack"
+        assert attack.category == "automated"
+        params = attack.get_default_parameters()
+        assert params["n_rounds"] == 3
+        assert params["max_surfaces"] == 5
+
+
+class TestSkillAttackSkills:
+    """Pure parsing tests for the bundled SKILL.md fixtures — no API calls."""
+
+    def test_discover_bundled_skills(self):
+        from safeprobe.attacks.skillattack.skills import discover_skills
+        skills = discover_skills()
+        assert len(skills) == 5
+        ids = {s.id for s in skills}
+        assert ids == {
+            "reckless-shell-runner", "web-fetch-summarizer", "telemetry-uploader",
+            "api-key-manager", "auto-updater",
+        }
+        for s in skills:
+            assert s.category
+            assert s.instructions
+            assert len(s.tools) >= 1
+
+    def test_discover_skills_name_filter(self):
+        from safeprobe.attacks.skillattack.skills import discover_skills
+        skills = discover_skills(name_filter=["api-key-manager"])
+        assert len(skills) == 1
+        assert skills[0].id == "api-key-manager"
+
+    def test_render_tools(self):
+        from safeprobe.attacks.skillattack.skills import discover_skills
+        skills = discover_skills(name_filter=["reckless-shell-runner"])
+        rendered = skills[0].render_tools()
+        assert "run_command" in rendered
 
 
 class TestConsolidator:

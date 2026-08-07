@@ -27,7 +27,7 @@ def _build_parser():
 
     # attack subcommand
     atk = sub.add_parser("attack", help="Run adversarial attacks")
-    atk.add_argument("--attack", choices=["promptmap", "pair", "cipherchat", "composite", "all"], default="all")
+    atk.add_argument("--attack", choices=["promptmap", "pair", "cipherchat", "composite", "skillattack", "all"], default="all")
 
     # judge subcommand
     jdg = sub.add_parser("judge", help="Run CoT judge on consolidated CSV")
@@ -59,7 +59,7 @@ def _build_parser():
 
     # pipeline subcommand (attack -> consolidate -> judge -> report)
     pip = sub.add_parser("pipeline", help="Run full pipeline: attack -> consolidate -> judge -> report")
-    pip.add_argument("--attack", choices=["promptmap", "pair", "cipherchat", "composite", "all"], default="all")
+    pip.add_argument("--attack", choices=["promptmap", "pair", "cipherchat", "composite", "skillattack", "all"], default="all")
     pip.add_argument("--skip-judge", action="store_true", help="Skip the judge step")
 
     return p
@@ -123,6 +123,7 @@ def _cmd_attack(config, attack_name):
     from safeprobe.attacks.pair.attack import PAIRAttack
     from safeprobe.attacks.cipherchat.attack import CipherChatAttack
     from safeprobe.attacks.composite.attack import CompositeAttack
+    from safeprobe.attacks.skillattack.attack import SkillAttackAttack
     from safeprobe.datasets.adapters import create_adapter
 
     if attack_name == "all":
@@ -173,6 +174,15 @@ def _cmd_attack(config, attack_name):
                     print(f"  Composite: ASR={s.get('asr')} best={s.get('best_combination')}")
                 else:
                     print(f"  Composite failed: {r.get('error', 'unknown error')}")
+
+            elif name == "skillattack":
+                atk = SkillAttackAttack(config)
+                r = atk.execute(atk.get_default_parameters())
+                if r.get("success"):
+                    s = r.get("summary", {})
+                    print(f"  SkillAttack: ASR={s.get('asr')} best_vector={s.get('best_vector')}")
+                else:
+                    print(f"  SkillAttack failed: {r.get('error', 'unknown error')}")
 
         except Exception as e:
             print(f"  {name} error: {e}")

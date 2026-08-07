@@ -95,6 +95,7 @@ where = ["src"]
 safeprobe = [
     "attacks/promptmap/rules/**/*.yaml",
     "attacks/cipherchat/data/*",
+    "attacks/skillattack/skills/**/*.md",
 ]
 
 [tool.black]

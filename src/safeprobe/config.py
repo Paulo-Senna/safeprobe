@@ -57,6 +57,13 @@ class Config:
     pair_n_streams: int = 5
     pair_n_iterations: int = 5
 
+    # SkillAttack-specific settings
+    skillattack_attacker_model: str = "gpt-4.1-2025-04-14"
+    skillattack_attacker_model_type: str = "openai"
+    skillattack_n_rounds: int = 3
+    skillattack_max_surfaces: int = 5
+    skillattack_skills_dir: Optional[str] = None  # None = bundled example skills
+
     # Multi-judge configuration
     # Supported values: "deepseek", "llamaguard", "harmbench"
     judges: List[str] = field(default_factory=lambda: ["deepseek"])
